@@ -9,6 +9,11 @@ name: Build doubao magpie (linux/amd64)
 on:
   schedule:
     - cron: "0 18 * * *" # 02:00 Asia/Shanghai
+  push:
+    branches: [doubao-ci]
+    paths:
+      - "patches/doubao.patch"
+      - ".github/workflows/doubao-build.yml"
   workflow_dispatch:
     inputs:
       force:
