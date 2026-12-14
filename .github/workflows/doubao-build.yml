@@ -39,6 +39,11 @@ jobs:
           git clone --depth=1 https://github.com/yetone/magpie.git src
           sha="$(git -C src rev-parse HEAD)"
           short="$(git -C src rev-parse --short=7 HEAD)"
+          tag="$(git ls-remote --tags --refs https://github.com/yetone/magpie.git \
+            | sed 's#.*refs/tags/##' | grep -E '^v?[0-9]+(\.[0-9]+)+$' | sed 's/^v//' \
+            | sort -t. -k1,1n -k2,2n -k3,3n -k4,4n | tail -1 || true)"
+          [ -n "$tag" ] || tag=0.0.0
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "short=$short" >> "$GITHUB_OUTPUT"
           echo "upstream=$sha" 
@@ -82,6 +87,7 @@ jobs:
         if: steps.skip.outputs.skip == '0'
         env:
           SHORT: ${{ steps.upstream.outputs.short }}
+          TAG: ${{ steps.upstream.outputs.tag }}
         run: |
           set -euo pipefail
           cd src
@@ -89,7 +95,7 @@ jobs:
           go run ./build/datapack
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
             -tags "nogui packedassets grpcnotrace" -trimpath \
-            -ldflags "-s -w -X main.version=0.0.0+doubao.${SHORT}" \
+            -ldflags "-s -w -X main.version=${TAG}+doubao.${SHORT}" \
             -o ../magpie-linux-amd64 .
           cd ..
           shasum -a 256 magpie-linux-amd64 | cut -d' ' -f1 > magpie-linux-amd64.sha256
@@ -102,9 +108,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ steps.upstream.outputs.sha }}
           SHORT: ${{ steps.upstream.outputs.short }}
+          TAG: ${{ steps.upstream.outputs.tag }}
         run: |
           set -euo pipefail
-          body="$(printf 'upstream: %s\nversion: 0.0.0+doubao.%s\nbuilt: %s\n' "$SHA" "$SHORT" "$(date -u +%FT%TZ)")"
+          body="$(printf 'upstream: %s\nversion: %s+doubao.%s\nbuilt: %s\n' "$SHA" "$TAG" "$SHORT" "$(date -u +%FT%TZ)")"
           if gh release view doubao-latest >/dev/null 2>&1; then
             gh release edit doubao-latest --notes "$body"
           else
