@@ -1,0 +1,114 @@
+name: Build doubao magpie (linux/amd64)
+
+# 这个 fork 的默认分支不是上游代码，只放「豆包解析器补丁 + 这个工作流」：
+# 每次跑都重新拉 upstream 的最新 main，打上 patches/doubao.patch，编译静态
+# linux/amd64 二进制（nogui + packedassets，无 GTK/Wails 依赖），发到
+# doubao-latest 这个滚动 Release。txy 直连下载（走它本机代理），因此服务器
+# 上不需要 Go 工具链，也不需要本地编译。
+
+on:
+  schedule:
+    - cron: "0 18 * * *" # 02:00 Asia/Shanghai
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "上游没变也重编一次"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: doubao-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout patch repo
+        uses: actions/checkout@v4
+
+      - name: Upstream tip
+        id: upstream
+        run: |
+          set -euo pipefail
+          git clone --depth=1 https://github.com/yetone/magpie.git src
+          sha="$(git -C src rev-parse HEAD)"
+          short="$(git -C src rev-parse --short=7 HEAD)"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "short=$short" >> "$GITHUB_OUTPUT"
+          echo "upstream=$sha" 
+
+      - name: Skip when this upstream is already published
+        id: skip
+        if: ${{ !inputs.force }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.upstream.outputs.sha }}
+        run: |
+          set -euo pipefail
+          have="$(gh release view doubao-latest --json body --jq .body 2>/dev/null || true)"
+          if grep -q "upstream: $SHA" <<<"$have"; then
+            echo "already built $SHA, skipping"
+            echo "skip=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=0" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Apply doubao patch
+        if: steps.skip.outputs.skip == '0'
+        run: |
+          set -euo pipefail
+          cd src
+          git apply --3way ../patches/doubao.patch
+          # 补丁落地自检：文件必须在
+          test -s internal/sessions/doubao.go
+          grep -q 'case "doubao"' internal/sessions/sessions.go
+          grep -q 'doubaoTranscript' internal/sessions/transcript.go
+          grep -q 'Doubao CLI' internal/cli/sessions_cli.go
+
+      - name: Set up Go
+        if: steps.skip.outputs.skip == '0'
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: src/go.mod
+          cache-dependency-path: src/go.sum
+
+      - name: Build
+        if: steps.skip.outputs.skip == '0'
+        env:
+          SHORT: ${{ steps.upstream.outputs.short }}
+        run: |
+          set -euo pipefail
+          cd src
+          go run ./build/assetpack internal/gui/assets internal/gui/assets.zip
+          go run ./build/datapack
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
+            -tags "nogui packedassets grpcnotrace" -trimpath \
+            -ldflags "-s -w -X main.version=0.0.0+doubao.${SHORT}" \
+            -o ../magpie-linux-amd64 .
+          cd ..
+          shasum -a 256 magpie-linux-amd64 | cut -d' ' -f1 > magpie-linux-amd64.sha256
+          ls -lh magpie-linux-amd64
+          cat magpie-linux-amd64.sha256
+
+      - name: Publish rolling release
+        if: steps.skip.outputs.skip == '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.upstream.outputs.sha }}
+          SHORT: ${{ steps.upstream.outputs.short }}
+        run: |
+          set -euo pipefail
+          body="$(printf 'upstream: %s\nversion: 0.0.0+doubao.%s\nbuilt: %s\n' "$SHA" "$SHORT" "$(date -u +%FT%TZ)")"
+          if gh release view doubao-latest >/dev/null 2>&1; then
+            gh release edit doubao-latest --notes "$body"
+          else
+            gh release create doubao-latest --title "doubao magpie (linux/amd64)" --notes "$body"
+          fi
+          gh release upload doubao-latest magpie-linux-amd64 magpie-linux-amd64.sha256 --clobber
+          gh release view doubao-latest --json assets --jq '.assets[]|.name+" "+(.size|tostring)'
