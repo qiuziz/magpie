@@ -1,0 +1,15 @@
+diff --git a/internal/gateway/chat.go b/internal/gateway/chat.go
+index f5d1bb1d..1e606aa3 100644
+--- a/internal/gateway/chat.go
++++ b/internal/gateway/chat.go
+@@ -889,7 +889,9 @@ func buildChat(r *Request, model, host string, rejectTemp bool) []byte {
+ 			if think != "" && inlineThink && !(r.Resume && i == len(r.Messages)-1) {
+ 				am.text = "<think>" + think + "</think>\n\n" + am.text
+ 			}
+-			am.silent = am.text == "" && len(am.calls) > 0
++			// Cloudflare Workers AI's /ai/v1/chat/completions validates every
++			// message against a strict schema requiring both role and content.
++			am.silent = am.text == "" && len(am.calls) > 0 && !strings.EqualFold(host, "api.cloudflare.com")
+ 			// a reply cut short and sent back to go on from (Resume) is marked
+ 			// with the upstream's own prefill mode — DeepSeek's prefix, Kimi's
+ 			// partial (continuation.go; an upstream without one is never asked

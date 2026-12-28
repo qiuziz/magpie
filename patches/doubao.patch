@@ -1,5 +1,5 @@
 diff --git a/internal/cli/sessions_cli.go b/internal/cli/sessions_cli.go
-index 3cffa35..6d51de8 100644
+index 1aea70b7..98ea9579 100644
 --- a/internal/cli/sessions_cli.go
 +++ b/internal/cli/sessions_cli.go
 @@ -288,6 +288,9 @@ func agentNames() map[string]string {
@@ -14,7 +14,7 @@ index 3cffa35..6d51de8 100644
  
 diff --git a/internal/sessions/doubao.go b/internal/sessions/doubao.go
 new file mode 100644
-index 0000000..a0e903c
+index 00000000..a0e903c5
 --- /dev/null
 +++ b/internal/sessions/doubao.go
 @@ -0,0 +1,241 @@
@@ -260,20 +260,19 @@ index 0000000..a0e903c
 +	return nil
 +}
 diff --git a/internal/sessions/sessions.go b/internal/sessions/sessions.go
-index 96b6f03..403760d 100644
+index 63fdb45c..87b41284 100644
 --- a/internal/sessions/sessions.go
 +++ b/internal/sessions/sessions.go
-@@ -1178,7 +1178,7 @@ func allFilesWith(kept *filesKept, zcode func() []file) []file {
- 	lists = append(lists, dshFiles(), clineFiles(), ccFiles("qoder", QoderDir("qoder")), ccFiles("qoder-cn", QoderDir("qoder-cn")),
- 		grokFiles(), workbuddyFiles(), workbuddyAIFiles(), codebuddyFiles(), droidFiles(), ompFiles(), cursorFiles(), hermesFiles(), almaFiles(), openmausbotFiles(), catpawFiles(), dimFiles(), liveagentFiles(), kimiFiles(), minimaxFiles(), agyFiles(),
+@@ -1200,6 +1200,7 @@ func allFilesWith(kept *filesKept, zcode func() []file) []file {
+ 		grokFiles(), workbuddyFiles(), workbuddyAIFiles(), codebuddyFiles(), droidFiles(), ompFiles(), cursorFiles(), hermesFiles(), almaFiles(), openmausbotFiles(), catpawFiles(), dimFiles(), liveagentFiles(), kiroCrewFiles(), kimiFiles(), minimaxFiles(), agyFiles(),
  		antigravityFiles(), // #2190
--		devinFiles())       // cryingLiu on X
-+		devinFiles(), doubaoFiles()) // DOUBAO: 豆包 CLI
+ 		devinFiles())       // cryingLiu on X
++	lists = append(lists, doubaoFiles()) // DOUBAO: 豆包 CLI
  	// each lister asked Reads already; a file listed under another
  	// agent's name is held to that agent too
  	return allowed(kept.distinct(lists...))
-@@ -2611,6 +2611,8 @@ func parserFor(agent string) sessionParser {
- 		return sessionParser{whole: parseLiveAgent}
+@@ -2709,6 +2710,8 @@ func parserFor(agent string) sessionParser {
+ 		return sessionParser{whole: parseKiroCrew}
  	case "devin":
  		return sessionParser{whole: parseDevin}
 +	case "doubao":
@@ -282,20 +281,20 @@ index 96b6f03..403760d 100644
  		return sessionParser{whole: parseOpenCode}
  	case "dsh":
 diff --git a/internal/sessions/transcript.go b/internal/sessions/transcript.go
-index 4967c3e..afae168 100644
+index 2ba6acbc..cd25aeb1 100644
 --- a/internal/sessions/transcript.go
 +++ b/internal/sessions/transcript.go
-@@ -52,7 +52,7 @@ var ErrNoTranscript = errors.New("this agent's conversations can't be shown")
- // transcript.
- func HasTranscript(agent string) bool {
+@@ -64,6 +64,8 @@ func HasTranscript(agent string) bool {
  	switch agent {
--	case "claude", "qoder", "qoder-cn", "codex", "pi", "raft", "cindy", "stepcode", "omp", "cursor", "opencode", "zcode", "kimi", "agy", "antigravity", "openmausbot", "catpaw", "dim", "liveagent", "workbuddy", "workbuddy-ai", "codebuddy", "hermes", "devin", "grok", "minimax-code":
-+	case "claude", "qoder", "qoder-cn", "codex", "pi", "raft", "cindy", "stepcode", "omp", "cursor", "opencode", "zcode", "kimi", "agy", "antigravity", "openmausbot", "catpaw", "dim", "liveagent", "workbuddy", "workbuddy-ai", "codebuddy", "hermes", "devin", "grok", "minimax-code", "doubao":
+ 	case "claude", "qoder", "qoder-cn", "codex", "pi", "raft", "cindy", "stepcode", "omp", "cursor", "opencode", "zcode", "kimi", "agy", "antigravity", "openmausbot", "catpaw", "dim", "liveagent", "kirocrew", "workbuddy", "workbuddy-ai", "codebuddy", "hermes", "devin", "grok", "minimax-code", "dsh", "cline", "droid", "alma":
  		return true
++	case "doubao":
++		return true
  	}
  	return false
-@@ -276,6 +276,8 @@ func readTranscriptOf(s Session, keep func([]byte) bool, add func(bool, Part) bo
- 		return liveagentTranscript(s.Path, add)
+ }
+@@ -296,6 +298,8 @@ func readTranscriptOf(s Session, keep func([]byte) bool, add func(bool, Part) bo
+ 		return kiroCrewTranscript(s.Path, keep, add)
  	case "devin":
  		return devinTranscript(s.Path, add)
 +	case "doubao":

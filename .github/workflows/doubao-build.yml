@@ -12,7 +12,7 @@ on:
   push:
     branches: [doubao-ci]
     paths:
-      - "patches/doubao.patch"
+      - "patches/*.patch"
       - ".github/workflows/doubao-build.yml"
   workflow_dispatch:
     inputs:
@@ -55,7 +55,7 @@ jobs:
 
       - name: Skip when this upstream is already published
         id: skip
-        if: ${{ !inputs.force }}
+        if: ${{ !inputs.force && github.event_name != 'push' }}
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ steps.upstream.outputs.sha }}
@@ -69,27 +69,31 @@ jobs:
             echo "skip=0" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Apply doubao patch
-        if: steps.skip.outputs.skip == '0'
+      - name: Apply patches
+        if: steps.skip.outputs.skip != '1'
         run: |
           set -euo pipefail
           cd src
-          git apply --3way ../patches/doubao.patch
-          # 补丁落地自检：文件必须在
+          for p in ../patches/*.patch; do
+            echo "applying $p"
+            git apply --3way "$p"
+          done
+          # 补丁落地自检：文件与关键改动必须在
           test -s internal/sessions/doubao.go
           grep -q 'case "doubao"' internal/sessions/sessions.go
           grep -q 'doubaoTranscript' internal/sessions/transcript.go
           grep -q 'Doubao CLI' internal/cli/sessions_cli.go
+          grep -q 'api.cloudflare.com' internal/gateway/chat.go
 
       - name: Set up Go
-        if: steps.skip.outputs.skip == '0'
+        if: steps.skip.outputs.skip != '1'
         uses: actions/setup-go@v5
         with:
           go-version-file: src/go.mod
           cache-dependency-path: src/go.sum
 
       - name: Build
-        if: steps.skip.outputs.skip == '0'
+        if: steps.skip.outputs.skip != '1'
         env:
           SHORT: ${{ steps.upstream.outputs.short }}
           TAG: ${{ steps.upstream.outputs.tag }}
@@ -108,7 +112,7 @@ jobs:
           cat magpie-linux-amd64.sha256
 
       - name: Publish rolling release
-        if: steps.skip.outputs.skip == '0'
+        if: steps.skip.outputs.skip != '1'
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ steps.upstream.outputs.sha }}
