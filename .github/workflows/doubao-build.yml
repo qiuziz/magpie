@@ -100,8 +100,7 @@ jobs:
         run: |
           set -euo pipefail
           cd src
-          go run ./build/assetpack internal/gui/assets internal/gui/assets.zip
-          go run ./build/datapack
+          make assets-pack
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
             -tags "nogui packedassets grpcnotrace" -trimpath \
             -ldflags "-s -w -X main.version=${TAG}+doubao.${SHORT}" \
