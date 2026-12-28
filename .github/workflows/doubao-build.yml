@@ -9,10 +9,19 @@ name: Build doubao magpie (linux/amd64)
 on:
   schedule:
     - cron: "0 18 * * *" # 02:00 Asia/Shanghai
+  pull_request:
+    branches: [doubao-ci]
+    paths:
+      - "patches/*.patch"
+      - "docs/fork-feature-map.md"
+      - "scripts/check-fork-feature-map.py"
+      - ".github/workflows/doubao-build.yml"
   push:
     branches: [doubao-ci]
     paths:
       - "patches/*.patch"
+      - "docs/fork-feature-map.md"
+      - "scripts/check-fork-feature-map.py"
       - ".github/workflows/doubao-build.yml"
   workflow_dispatch:
     inputs:
@@ -36,6 +45,9 @@ jobs:
     steps:
       - name: Checkout patch repo
         uses: actions/checkout@v4
+
+      - name: Check fork feature map
+        run: python3 scripts/check-fork-feature-map.py
 
       - name: Upstream tip
         id: upstream
@@ -111,7 +123,7 @@ jobs:
           cat magpie-linux-amd64.sha256
 
       - name: Publish rolling release
-        if: steps.skip.outputs.skip != '1'
+        if: steps.skip.outputs.skip != '1' && github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ steps.upstream.outputs.sha }}

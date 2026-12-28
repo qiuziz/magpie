@@ -28,3 +28,8 @@ txy
 - txy 部署脚本别用 `magpie healthcheck` 判定存活：网关要求鉴权时它返回 401，会误报「not as a magpie gateway」并让部署以 exit 1 收尾（二进制其实已生效）。改用 HTTP 状态码，200/401 都算健康。
 - 仓库连续 60 天无活动时 GitHub 会自动停用 schedule，`gh workflow enable doubao-build.yml -R qiuziz/magpie` 一次即恢复。
 - 首次构建约 2 分钟；同上游 sha 不重复发布，txy 侧每小时一次比对，无变化秒退。
+
+## 功能地图与 CI 同步守卫
+
+- 全部定制补丁清单见 [`docs/fork-feature-map.md`](docs/fork-feature-map.md)。
+- 新增、修改或删除 `patches/*.patch` 必须同步更新功能地图；`doubao-build.yml` 会在构建前运行 `python3 scripts/check-fork-feature-map.py`。
