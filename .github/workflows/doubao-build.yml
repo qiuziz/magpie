@@ -96,6 +96,9 @@ jobs:
           grep -q 'doubaoTranscript' internal/sessions/transcript.go
           grep -q 'Doubao CLI' internal/cli/sessions_cli.go
           grep -q 'api.cloudflare.com' internal/gateway/chat.go
+          test -s internal/sessions/deveco.go
+          grep -q 'devecoCallFiles' internal/sessions/calls.go
+          grep -q '"deveco":' internal/sessions/call_cache.go
 
       - name: Set up Go
         if: steps.skip.outputs.skip != '1'
