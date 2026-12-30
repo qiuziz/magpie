@@ -37,10 +37,10 @@ index 2f2f9b34..f8b7390d 100644
  		antigravityCallFiles(), // #2190
 diff --git a/internal/sessions/deveco.go b/internal/sessions/deveco.go
 new file mode 100644
-index 00000000..de06d2bd
+index 00000000..9e738203
 --- /dev/null
 +++ b/internal/sessions/deveco.go
-@@ -0,0 +1,84 @@
+@@ -0,0 +1,107 @@
 +package sessions
 +
 +import (
@@ -125,12 +125,35 @@ index 00000000..de06d2bd
 +	}
 +	return st, true
 +}
++
++// devecoFileOf is one of DevEco Code's sessions as a transcript needs it:
++// its row in DevEco Code's database, opened only for a <db>#<id> entry that
++// devecoFiles could have produced. mu is held by the caller, as openDB's
++// handles expect.
++func devecoFileOf(s Session) (file, bool) {
++	if !Reads("deveco") || s.ID == "" {
++		return file{}, false
++	}
++	path := devecoDB()
++	if s.Path != path+"#"+s.ID || !fileExists(path) {
++		return file{}, false
++	}
++	db := openDB(path)
++	if db == nil {
++		return file{}, false
++	}
++	var n int
++	if db.QueryRow(`SELECT COUNT(*) FROM session WHERE id = ?`, s.ID).Scan(&n) != nil || n == 0 {
++		return file{}, false
++	}
++	return file{agent: "deveco", path: s.Path, more: &fileMore{sid: s.ID, oc: ocDB{db}}}, true
++}
 diff --git a/internal/sessions/deveco_test.go b/internal/sessions/deveco_test.go
 new file mode 100644
-index 00000000..162d78cb
+index 00000000..f11db7c9
 --- /dev/null
 +++ b/internal/sessions/deveco_test.go
-@@ -0,0 +1,76 @@
+@@ -0,0 +1,98 @@
 +package sessions
 +
 +import (
@@ -151,9 +174,14 @@ index 00000000..162d78cb
 +		VALUES ('ses_deveco_1', 'proj_1', 'deveco-test', '/tmp/proj', 'DevEco Test', '0.2.3', 1798600000000, 1798600010000)`); err != nil {
 +		t.Fatalf("insert session: %v", err)
 +	}
++	if _, err := db.Exec(`INSERT INTO part (id, message_id, session_id, time_created, time_updated, data) VALUES
++		('prt_u1', 'msg_u1', 'ses_deveco_1', 1798600001000, 1798600001000, '{"type":"text","text":"hello deveco"}'),
++		('prt_a1', 'msg_a1', 'ses_deveco_1', 1798600003000, 1798600004000, '{"type":"text","text":"hi from deveco"}')`); err != nil {
++		t.Fatalf("insert parts: %v", err)
++	}
 +	if _, err := db.Exec(`INSERT INTO message (id, session_id, time_created, time_updated, data) VALUES
-+		('msg_u1', 'ses_deveco_1', 1798600001000, 1798600001000, '{"role":"user","time":{"created":1798600001000}}'),
-+		('msg_a1', 'ses_deveco_1', 1798600002000, 1798600005000, '{"role":"assistant","providerID":"deveco","modelID":"DeepSeek-V4.1-Flash-1214","variant":"max","path":{"cwd":"/tmp/proj"},"tokens":{"total":244299,"input":1,"output":360,"reasoning":1096,"cache":{"read":242842,"write":0}},"time":{"created":1798600002000,"completed":1798600005000}}'),
++		('msg_u1', 'ses_deveco_1', 1798600001000, 1798600001000, '{"id":"msg_u1","role":"user","time":{"created":1798600001000}}'),
++		('msg_a1', 'ses_deveco_1', 1798600002000, 1798600005000, '{"id":"msg_a1","role":"assistant","providerID":"deveco","modelID":"DeepSeek-V4.1-Flash-1214","variant":"max","path":{"cwd":"/tmp/proj"},"tokens":{"total":244299,"input":1,"output":360,"reasoning":1096,"cache":{"read":242842,"write":0}},"time":{"created":1798600002000,"completed":1798600005000}}'),
 +		('msg_gw', 'ses_deveco_1', 1798600006000, 1798600007000, '{"role":"assistant","providerID":"magpie","modelID":"DeepSeek-V4.1-Flash-1214","tokens":{"input":10,"output":20,"cache":{"read":0,"write":0}},"time":{"created":1798600006000,"completed":1798600007000}}')`); err != nil {
 +		t.Fatalf("insert messages: %v", err)
 +	}
@@ -175,6 +203,23 @@ index 00000000..162d78cb
 +	}
 +	if !HasTranscript("deveco") {
 +		t.Fatalf("HasTranscript(deveco) = false, want true")
++	}
++	var parts []Part
++	if err := readTranscriptOf(Session{Agent: "deveco", ID: "ses_deveco_1", Path: foundFile.path}, nil, func(_ bool, p Part) bool {
++		parts = append(parts, p)
++		return true
++	}); err != nil {
++		t.Fatalf("readTranscriptOf(deveco): %v", err)
++	}
++	var texts []string
++	for _, p := range parts {
++		if p.Text != "" {
++			texts = append(texts, p.Role+":"+p.Text)
++		}
++	}
++	joined := strings.Join(texts, "|")
++	if !strings.Contains(joined, "user:hello deveco") || !strings.Contains(joined, "assistant:hi from deveco") {
++		t.Fatalf("unexpected transcript parts: %q", joined)
 +	}
 +
 +	// 2. Usage call extraction (skips magpie gateway provider, attributes to deveco)
@@ -274,3 +319,19 @@ index 2ba6acbc..25795f30 100644
  	case "cursor":
  		return cursorTranscript(s.Path, add)
  	case "codex":
+diff --git a/internal/sessions/transcript_opencode.go b/internal/sessions/transcript_opencode.go
+index 9595f36d..bde6ae3a 100644
+--- a/internal/sessions/transcript_opencode.go
++++ b/internal/sessions/transcript_opencode.go
+@@ -35,6 +35,11 @@ func openCodeTranscriptOf(agent string, s Session, add func(bool, Part) bool) er
+ 		if ok {
+ 			files = []file{f}
+ 		}
++	} else if agent == "deveco" {
++		f, ok := devecoFileOf(s)
++		if ok {
++			files = []file{f}
++		}
+ 	} else {
+ 		files = openCodeFiles()
+ 	}

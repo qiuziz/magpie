@@ -17,7 +17,7 @@
 |---|---|---|---|---|---|
 | `doubao-sessions` | 豆包 CLI 会话扫描、Transcript 还原与 CLI agent 名称注册 | `patches/doubao.patch` | `internal/sessions/doubao.go`、`internal/sessions/sessions.go`、`internal/sessions/transcript.go`、`internal/cli/sessions_cli.go` | **保留 fork**：上游不原生支持豆包 CLI 会话格式；冲突时基于上游最新 `main` 重新 rebase 补丁 | `doubao-build.yml` 落地自检（文件存在 + `case "doubao"` / `doubaoTranscript` / `Doubao CLI`） |
 | `cloudflare-tool-content` | Cloudflare Workers AI 严格 schema 兼容（`tool_calls` 消息不静默省略 `content`） | `patches/cloudflare-tool-content.patch` | `internal/gateway/chat.go` | **上游合入后可移除**：若上游 `buildChat` 已对 `api.cloudflare.com` 做同等处理则删此补丁 | `doubao-build.yml` 落地自检（`api.cloudflare.com`） |
-| `deveco-sessions` | DevEco Code（OpenCode 二开）会话扫描、Transcript 还原与本地用量统计 | `patches/deveco.patch` | `internal/sessions/deveco.go`、`internal/sessions/deveco_test.go`、`internal/sessions/access.go`、`internal/sessions/sessions.go`、`internal/sessions/calls.go`、`internal/sessions/call_cache.go`、`internal/sessions/transcript.go`、`internal/sessions/search.go` | **上游合入后可移除**：若上游在 `internal/sessions/` 原生接入 `deveco.db` 读取则删此补丁 | `doubao-build.yml` 落地自检（`deveco.go` + `devecoCallFiles` + `readDevEcoCalls`） + `go test` |
+| `deveco-sessions` | DevEco Code（OpenCode 二开）会话扫描、Transcript 还原与本地用量统计 | `patches/deveco.patch` | `internal/sessions/deveco.go`、`internal/sessions/deveco_test.go`、`internal/sessions/access.go`、`internal/sessions/sessions.go`、`internal/sessions/calls.go`、`internal/sessions/call_cache.go`、`internal/sessions/transcript.go`、`internal/sessions/transcript_opencode.go`、`internal/sessions/search.go` | **上游合入后可移除**：若上游在 `internal/sessions/` 原生接入 `deveco.db` 读取则删此补丁 | `doubao-build.yml` 落地自检（`deveco.go` + `devecoCallFiles` + `"deveco":` + `devecoFileOf`）+ `go test` |
 
 ## 关联运行态插件 Fork（不在本仓构建，仅作索引）
 
@@ -75,7 +75,8 @@
         "internal/sessions/deveco_test.go",
         "internal/sessions/search.go",
         "internal/sessions/sessions.go",
-        "internal/sessions/transcript.go"
+        "internal/sessions/transcript.go",
+        "internal/sessions/transcript_opencode.go"
       ],
       "verify": "doubao-build.yml Apply patches grep checks + go test ./internal/sessions -run TestDevEcoSessionsAndCalls + go build"
     }
