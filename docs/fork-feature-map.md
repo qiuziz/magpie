@@ -7,7 +7,7 @@
 - **上游仓库**：`https://github.com/yetone/magpie`（每日 02:00 CST 拉取上游 `main` tip）
 - **补丁仓分支**：`qiuziz/magpie` @ `doubao-ci`
 - **发布产物**：滚动 Release `doubao-latest`（`magpie-linux-amd64` + `.sha256`）
-- **线上部署**：`txy` 每小时通过 `magpie-doubao-deploy.timer` 比对 `.sha256`，变更后自动下载替换并重启 `magpie`
+- **线上部署**：`txy` 每日 04:30 CST（+0~5 分钟随机延迟）通过系统级 `magpie-doubao-deploy.timer` 比对 `.sha256`，变更后自动下载替换并重启 `magpie`
 - **回滚命令**：`ssh txy 'cp -p /root/.local/bin/magpie.prev /root/.local/bin/magpie && XDG_RUNTIME_DIR=/run/user/0 systemctl --user restart magpie'`
 - **关联 Brain 控制面**：`/Users/qiuz/work/brain/projects/magpie-fork`
 
